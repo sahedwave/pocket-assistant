@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Assistant</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f5;--fg:#14211f;--me:#d5e8e3;--ac:#0d6b5c}
+@media(prefers-color-scheme:dark){:root{--bg:#101b19;--fg:#e6efed;--me:#1f3a35;--ac:#63c7b2}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+header,footer{padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:0;width:100%}
+main{flex:1;overflow:auto;padding:0 12px}
+main div{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+.me{background:var(--me);padding:8px 12px;border-radius:12px;margin-left:15%}
+select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ac);border-radius:8px;padding:8px}
+textarea{flex:1;min-width:0}
+</style></head><body>
+<header><h1>Pocket Assistant</h1>
+<select id="model" aria-label="Model">
+<option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Small (faster)</option>
+<option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Medium (better)</option>
+</select>
+<button id="load">Load model</button>
+<small id="status">First load needs Wi-Fi.</small></header>
+<main id="chat" aria-live="polite"></main>
+<footer><textarea id="input" rows="2" placeholder="Ask something" aria-label="Message"></textarea>
+<button id="send" disabled>Send</button></footer>
+<script type="module">
+const $=id=>document.getElementById(id);
+const history=[{role:'system',content:'You are a helpful, honest assistant. Answer directly and concisely. Say when you are unsure.'}];
+let engine;
+function add(text,cls){const d=document.createElement('div');d.textContent=text;d.className=cls;$('chat').append(d);d.scrollIntoView();return d}
+if('serviceWorker' in navigator){
+  await navigator.serviceWorker.register('sw.js');
+  if(!navigator.serviceWorker.controller)
+    await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));
+}
+$('load').onclick=async()=>{
+  if(!navigator.gpu){$('status').textContent='This browser has no WebGPU. Try an updated Chrome or Safari.';return}
+  $('load').disabled=true;$('send').disabled=true;
+  try{
+    navigator.storage?.persist?.();
+    const lib=await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm');
+    if(engine)await engine.unload();
+    engine=await lib.CreateMLCEngine($('model').value,{initProgressCallback:p=>$('status').textContent=p.text});
+    $('status').textContent='Ready. Works offline now.';$('send').disabled=false;
+  }catch(e){$('status').textContent='Could not load: '+e.message}
+  $('load').disabled=false;
+};
+$('send').onclick=async()=>{
+  const q=$('input').value.trim();if(!q)return;
+  $('input').value='';$('send').disabled=true;$('load').disabled=true;
+  add(q,'me');history.push({role:'user',content:q});
+  const out=add('…','bot');let a='';
+  try{
+    const stream=await engine.chat.completions.create({messages:[history[0],...history.slice(1).slice(-7)],stream:true,max_tokens:512});
+    for await(const c of stream){a+=c.choices[0]?.delta.content||'';out.textContent=a;out.scrollIntoView(false)}
+    history.push({role:'assistant',content:a});
+  }catch(e){out.textContent='Error: '+e.message;history.pop()}
+  $('send').disabled=false;$('load').disabled=false;
+};
+</script></body></html>
