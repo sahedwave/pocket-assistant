@@ -59,4 +59,9 @@ $('send').onclick=async()=>{
   }catch(e){out.textContent='Error: '+e.message;history.pop()}
   $('send').disabled=false;$('load').disabled=false;
 };
+if(await caches.has('webllm/model')){
+  $('model').value=localStorage.model||$('model').value;
+  $('load').click();
+}
+$('load').addEventListener('click',()=>localStorage.model=$('model').value);
 </script></body></html>
